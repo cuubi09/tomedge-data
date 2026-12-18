@@ -1,0 +1,36 @@
+name: Sonntags Makro-Update (08:00)
+
+on:
+  schedule:
+    - cron: '0 7 * * 0' # Jeden Sonntag 07:00 UTC (08:00 MEZ)
+  workflow_dispatch: # 1-Klick-Button in GitHub
+
+permissions:
+  contents: write
+
+jobs:
+  update-macro:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Makro- & Zeitstempel aktualisieren
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          node -e '
+          const fs = require("fs");
+          const path = "economics.json";
+          let data = fs.existsSync(path) ? JSON.parse(fs.readFileSync(path, "utf8")) : { currencies: {}, events: [] };
+          const now = new Date();
+          const fmt = now.toLocaleString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+          data.updatedAt = fmt + " CET";
+          data.macroUpdatedAt = fmt + " CET";
+          // Hinweis: Mit gesetztem GEMINI_API_KEY Secret kannst du hier die 4 Faktoren (Geldpolitik, Zinssätze, Arbeitsmarkt, Inflation) automatisch befüllen.
+          fs.writeFileSync(path, JSON.stringify(data, null, 2));
+          '
+      - name: Commit & Push
+        run: |
+          git config user.name "TomEdge-Bot"
+          git config user.email "bot@tomedge.local"
+          git add economics.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "chore: Sunday macro update" && git push)
