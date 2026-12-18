@@ -39,13 +39,13 @@ jobs:
               const list = missing.map(e => ({ id: e.id, date: e.date, time: e.time, ccy: e.ccy, title: e.title }));
               const prompt = `Recherchiere die offiziell veröffentlichten Actual-Werte für folgende bereits vergangene Wirtschaftsdaten: ${JSON.stringify(list)}. Gib mir NUR valides JSON ohne Markdown-Fences als Array zurück: [{ "id": "...", "actual": "z.B. 2.4%" }]. Falls ein Wert noch nicht veröffentlicht ist, lass "actual" leer ("").`;
 
-              const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${process.env.GEMINI_API_KEY}`;
+              const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${process.env.GEMINI_API_KEY}`;
               const res = await fetch(url, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   contents: [{ parts: [{ text: prompt }] }],
-                  tools: [{ google_search: {} }],
+                  tools: [{ google_search: {} }]
                 })
               });
               const json = await res.json();
