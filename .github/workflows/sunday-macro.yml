@@ -33,4 +33,4 @@ jobs:
           git config user.name "TomEdge-Bot"
           git config user.email "bot@tomedge.local"
           git add economics.json
-          git diff --quiet && git diff --staged --quiet || (git commit -m "chore: Sunday macro update" && git push)
+          git diff --quiet && git diff --staged --quiet || (git commit -m "chore: Sunday macro update" && git pull --rebase && git push)
