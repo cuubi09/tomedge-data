@@ -13,16 +13,63 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Actuals prüfen & Zeitstempel setzen
+      - name: Live-Actuals prüfen & Zeitstempel setzen
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           node -e '
           const fs = require("fs");
           const path = "economics.json";
-          if (!fs.existsSync(path)) process.exit(0);
-          const data = JSON.parse(fs.readFileSync(path, "utf8"));
-          const now = new Date();
-          data.actualsUpdatedAt = now.toLocaleString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " CET";
-          fs.writeFileSync(path, JSON.stringify(data, null, 2));
+
+          async function run() {
+            if (!fs.existsSync(path)) return;
+            const data = JSON.parse(fs.readFileSync(path, "utf8"));
+            const now = new Date();
+            const fmt = now.toLocaleString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " CET";
+
+            const events = Array.isArray(data.events) ? data.events : [];
+            const missing = events.filter(e => {
+              if (e.actual && String(e.actual).trim() !== "") return false;
+              if (!e.date || !e.time) return false;
+              const evDate = new Date(`${e.date}T${e.time}:00+01:00`);
+              return !isNaN(evDate.getTime()) && evDate.getTime() <= now.getTime();
+            });
+
+            if (missing.length > 0 && process.env.GEMINI_API_KEY) {
+              const list = missing.map(e => ({ id: e.id, date: e.date, time: e.time, ccy: e.ccy, title: e.title }));
+              const prompt = `Recherchiere die offiziell veröffentlichten Actual-Werte für folgende bereits vergangene Wirtschaftsdaten: ${JSON.stringify(list)}. Gib mir NUR valides JSON ohne Markdown-Fences als Array zurück: [{ "id": "...", "actual": "z.B. 2.4%" }]. Falls ein Wert noch nicht veröffentlicht ist, lass "actual" leer ("").`;
+
+              const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${process.env.GEMINI_API_KEY}`;
+              const res = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  contents: [{ parts: [{ text: prompt }] }],
+                  tools: [{ google_search: {} }],
+                  generationConfig: { responseMimeType: "application/json" }
+                })
+              });
+              const json = await res.json();
+              const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+              const cleanText = rawText.replace(/^```json\s*/i, "").replace(/```$/g, "").trim();
+              if (cleanText) {
+                const updates = JSON.parse(cleanText);
+                if (Array.isArray(updates)) {
+                  updates.forEach(u => {
+                    const ev = events.find(x => x.id === u.id);
+                    if (ev && u.actual && String(u.actual).trim() !== "") {
+                      ev.actual = String(u.actual).trim();
+                    }
+                  });
+                }
+              }
+            }
+
+            data.events = events;
+            data.actualsUpdatedAt = fmt;
+            fs.writeFileSync(path, JSON.stringify(data, null, 2));
+          }
+          run().catch(err => { console.error(err); process.exit(1); });
           '
       - name: Commit & Push
         run: |
