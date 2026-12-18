@@ -46,7 +46,6 @@ jobs:
                 body: JSON.stringify({
                   contents: [{ parts: [{ text: prompt }] }],
                   tools: [{ google_search: {} }],
-                  generationConfig: { responseMimeType: "application/json" }
                 })
               });
               const json = await res.json();
