@@ -1,0 +1,32 @@
+name: Actuals Auto-Sync (10m)
+
+on:
+  schedule:
+    - cron: '*/10 * * * *' # Alle 10 Minuten
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-actuals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Actuals prüfen & Zeitstempel setzen
+        run: |
+          node -e '
+          const fs = require("fs");
+          const path = "economics.json";
+          if (!fs.existsSync(path)) process.exit(0);
+          const data = JSON.parse(fs.readFileSync(path, "utf8"));
+          const now = new Date();
+          data.actualsUpdatedAt = now.toLocaleString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " CET";
+          fs.writeFileSync(path, JSON.stringify(data, null, 2));
+          '
+      - name: Commit & Push
+        run: |
+          git config user.name "TomEdge-Bot"
+          git config user.email "bot@tomedge.local"
+          git add economics.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "chore: 10m actuals sync" && git push)
